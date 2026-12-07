@@ -1,7 +1,6 @@
 // app/api/check-admin/route.ts
 import { NextResponse } from 'next/server';
-import { getAuth } from 'firebase-admin/auth';
-import * as admin from 'firebase-admin';
+import { adminAuth, adminDb } from '@/lib/firebaseAdmin';
 
 export async function GET(req: Request) {
   const authHeader = req.headers.get('authorization');
@@ -9,15 +8,27 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const idToken = authHeader.split('Bearer ')[1];
-  try {
-    const decodedToken = await getAuth().verifyIdToken(idToken);
-    const uid = decodedToken.uid;
+  const idToken = authHeader.slice('Bearer '.length);
 
-    const adminRef = await admin.firestore().collection('admins').doc(uid).get();
+  let uid: string;
+
+  try {
+    const decodedToken = await adminAuth.verifyIdToken(idToken);
+    uid = decodedToken.uid;
+  } catch (error) {
+    console.error('Error verifying token:', error);
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  try {
+    const adminRef = await adminDb.collection('admins').doc(uid).get();
 
     return NextResponse.json({ isAdmin: adminRef.exists });
   } catch (error) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    console.error('Error checking admin status:', error);
+    return NextResponse.json(
+      { error: 'Unable to check admin status. Please try again.' },
+      { status: 500 }
+    );
   }
 }

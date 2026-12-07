@@ -1,18 +1,13 @@
 'use client';
-import { useEffect, useState, useRef } from 'react';
+import { Suspense, useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
-import Image from "next/image";
-import { collection, getDocs, orderBy, query, DocumentReference, getDoc } from 'firebase/firestore';
+import { collection, getDocs, orderBy, query, DocumentReference, getDoc, Timestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebaseConfig';
-import { Card, CardHeader, CardBody, CardFooter, Divider } from "@heroui/react";
-import { ToastContainer, toast } from 'react-toastify';
-import { Spinner } from "@heroui/react";
-import { StarIcon } from '@heroicons/react/24/outline';
-import { StarIcon as SolidStarIcon } from '@heroicons/react/24/solid';
+import { Card, CardBody } from "@heroui/react";
 import { MagnifyingGlassIcon, MicrophoneIcon } from '@heroicons/react/24/outline';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import PaginationBar from '../components/PaginationBar';
-import Truncate from '../components/Truncate';
+import Image from 'next/image';
 
 type BlogPost = {
     id: string;
@@ -20,7 +15,7 @@ type BlogPost = {
     content: string;
     imagePath: string;
     category?: DocumentReference | string;
-    entryDate?: string;
+    entryDate?: Timestamp;
     author?: Author;
 };
 type Author = {
@@ -29,7 +24,7 @@ type Author = {
     photoURL?: string;
 };
 
-export default function Home() {
+function PostsContent() {
     const [posts, setPosts] = useState<BlogPost[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -42,9 +37,11 @@ export default function Home() {
 
     const search = searchParams.get('search') || '';
     const filterCategoryParam = searchParams.get('category') || '';
-    const filterCategory = filterCategoryParam
-        ? filterCategoryParam.split(',').map(cat => cat.trim()).filter(Boolean)
-        : [];
+    const filterCategory = useMemo(() => {
+        return filterCategoryParam
+            ? filterCategoryParam.split(',').map(cat => cat.trim()).filter(Boolean)
+            : [];
+    }, [filterCategoryParam]);
 
     const page = parseInt(searchParams.get('page') || '1');
 
@@ -144,7 +141,7 @@ export default function Home() {
         } else {
             setIsCategorySet(false);
         }
-    }, [search, filterCategoryParam, page]);
+    }, [search, filterCategoryParam, page, filterCategory]);
 
     const handleSearch = (term: string) => {
         term = term.trim();
@@ -186,11 +183,10 @@ export default function Home() {
         router.replace(`${pathname}?${params.toString()}`);
     }
 
-    const formatDate = (entryDate?: any) => {
-        if (entryDate?.seconds) {
-            return new Date(entryDate.seconds * 1000).toLocaleDateString();
-        }
-        return 'Unknown date';
+    const formatDate = (entryDate?: Timestamp) => {
+        if (!entryDate) return 'Unknown date';
+
+        return entryDate.toDate().toLocaleDateString();
     };
 
     const getCategoryColor = (category?: string) => {
@@ -286,18 +282,18 @@ export default function Home() {
                         </button>
                     ))}
                     {isCategorySet && (
-                    <button
-                        onClick={() => { clearCategoryFilter(); }}
-                        className="px-3 py-1 rounded-full text-xs font-medium bg-red-200 text-red-700 hover:bg-red-300"
-                    >
-                        Clear Filters
-                    </button>
+                        <button
+                            onClick={() => { clearCategoryFilter(); }}
+                            className="px-3 py-1 rounded-full text-xs font-medium bg-red-200 text-red-700 hover:bg-red-300"
+                        >
+                            Clear Filters
+                        </button>
                     )}
 
                 </div>
             </div>
 
-            
+
 
             {loading ? (
                 // <div className="py-4 px-4 text-sm text-gray-700">Loading...</div>
@@ -313,7 +309,7 @@ export default function Home() {
                         >
                             <Link href={`/posts/${post.id}`} className="block h-full">
                                 <div className="relative overflow-hidden">
-                                    <img
+                                    <Image
                                         src={post.imagePath || '/placeholder.png'}
                                         alt={post.title}
                                         width={500}
@@ -340,10 +336,13 @@ export default function Home() {
                                         <div className="flex items-center">
                                             <div className="w-8 h-8 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center mr-2">
                                                 {post.author?.photoURL ? (
-                                                    <img
+                                                    <Image
                                                         className="w-8 h-8 rounded-full object-cover"
                                                         src={post.author?.photoURL || 'https://res.cloudinary.com/dou0jhjtx/image/upload/v1750159701/Default_pfp_cznk3b.jpg'}
-                                                        alt={post.author?.name || 'Anonymous'} />
+                                                        alt={post.author?.name || 'Anonymous'}
+                                                        width={32}
+                                                        height={32}
+                                                    />
                                                 ) : (
                                                     <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
                                                         {post.author?.name ? post.author.name.charAt(0).toUpperCase() : 'A'}
@@ -402,5 +401,13 @@ export default function Home() {
                 <PaginationBar totalPages={totalPages} currentPage={page} />
             </div>
         </div>
+    );
+}
+
+export default function Home() {
+    return (
+        <Suspense fallback={<p>Loading posts...</p>}>
+            <PostsContent />
+        </Suspense>
     );
 }

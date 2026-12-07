@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
+import { collection, getDocs, getDoc, Timestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebaseConfig';
 import Link from 'next/link';
-import { Parallax, ParallaxBanner } from 'react-scroll-parallax';
-
+import { ParallaxBanner } from 'react-scroll-parallax';
+import Image from 'next/image';
 import { DocumentReference } from 'firebase/firestore';
+
 
 type BlogPost = {
   id: string;
@@ -14,7 +15,7 @@ type BlogPost = {
   content: string;
   imagePath: string;
   category?: string | DocumentReference; // ✅ Firestore reference or plain string
-  entryDate?: any;
+  entryDate?: Timestamp;
   author?: Author;
 };
 
@@ -35,10 +36,19 @@ type Author = {
   uid: string;
 };
 
+type CategoryColors = {
+  background?: {
+    type: string;
+    direction: string;
+    colors: string[];
+  };
+  textColor?: string;
+};
+
 export default function BlogList() {
   const [posts, setPosts] = useState<BlogPost[]>([]);
   const [loading, setLoading] = useState(true);
-  const [categoryColors, setCategoryColors] = useState<{ [key: string]: any }>({});
+  const [categoryColors, setCategoryColors] = useState<Record<string, CategoryColors>>({});
 
   const fetchCategoryData = async (categoryRef: DocumentReference): Promise<string> => {
     try {
@@ -89,7 +99,7 @@ export default function BlogList() {
     const fetchCategoryColors = async () => {
       const categoryCollection = collection(db, 'categories');
       const categoriesSnapshot = await getDocs(categoryCollection);
-      const colorsMap: { [key: string]: any } = {};
+      const colorsMap: Record<string, CategoryColors> = {};
       categoriesSnapshot.forEach((doc) => {
         colorsMap[doc.data().name.toLowerCase()] = {
           background: doc.data().background,
@@ -111,13 +121,11 @@ export default function BlogList() {
   //   return 'Unknown date';
   // };
 
-  const formatDate = (dateInput?: any) => {
+  const formatDate = (dateInput?: Timestamp) => {
     if (!dateInput) return 'Unknown date';
 
     // Handle Firebase timestamp format
-    const date = dateInput.seconds
-      ? new Date(dateInput.seconds * 1000)
-      : new Date(dateInput);
+    const date = dateInput.toDate();
 
     // Check if date is valid
     if (isNaN(date.getTime())) return 'Invalid date';
@@ -174,11 +182,11 @@ export default function BlogList() {
     const colorData = categoryColors[normalizedCategory];
 
     if (!colorData) return {};
-
+    if (!colorData?.background) return {};
     // Construct a style object for direct use in the element's style prop
     const background = colorData.background.type === 'linear-gradient'
-      ? `${colorData.background.type}(${colorData.background.direction}, ${colorData.background.colors.join(', ')})`
-      : colorData.background;
+      ? `linear-gradient(${colorData.background.direction}, ${colorData.background.colors.join(', ')})`
+      : colorData.background.colors[0];
     console.log('Category color data:', { background, textColor: colorData.textColor });
     return {
       background: background,
@@ -223,7 +231,7 @@ export default function BlogList() {
                   About self love & Relationships
                 </h2>
                 <p className="text-lg sm:text-2xl lg:text-3xl max-w-3xl mt-6 drop-shadow-md">
-                  Hi, I'm a Fitness enthusiast eager to share everything that I learned
+                  Hi, I&apos;m a Fitness enthusiast eager to share everything that I learned
                   through my 5 year transformation
                 </p>
               </section>
@@ -242,7 +250,7 @@ export default function BlogList() {
 
 
 
-      <div className="relative z-20 bg-white">
+      <div className="relative z-20 bg-background">
         {/* ✅ Constrained blog content */}
         <div className="container p-4 mx-auto mt-6" id='blog-card'>
 
@@ -254,11 +262,13 @@ export default function BlogList() {
             <div className="grid gap-6 md:grid-cols-3">
               {posts.map(post => (
                 <Link key={post.id} href={`/posts/${post.id}`}>
-                  <div className="border rounded-xl overflow-hidden shadow hover:shadow-md transition cursor-pointer bg-white image-zoom">
-                    <img
+                  <div className="border-border rounded-xl overflow-hidden border shadow hover:shadow-md transition cursor-pointer bg-card image-zoom">
+                    <Image
                       src={post.imagePath}
                       alt={post.title || 'Blog image'}
                       className="w-full h-60 object-cover"
+                      width={600}
+                      height={240}
                     />
                     <div className="p-4 space-y-2">
                       <span
@@ -269,15 +279,15 @@ export default function BlogList() {
                       >
                         {typeof post.category === 'string' ? post.category : 'Other'}
                       </span>
-                      <h2 className="text-xl font-semibold hover:text-gray-500">{post.title}</h2>
+                      <h2 className="text-xl font-semibold text-foreground hover:text-muted">{post.title}</h2>
                       <div
-                        className="text-sm text-gray-700"
+                        className="text-sm text-muted"
                         dangerouslySetInnerHTML={{
                           __html: `${post.content?.slice(0, 100) || ''}...`,
                         }}
                       />
                     </div>
-                    <div className="px-4 pb-4 text-sm text-gray-500">
+                    <div className="px-4 pb-4 text-sm text-muted">
                       <p>
                         By {post.author?.name || 'Unknown'} &middot; {formatDate(post.entryDate)}
                       </p>

@@ -1,23 +1,22 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useActionState } from 'react';
 import { addDoc, collection, serverTimestamp, getDocs, doc } from 'firebase/firestore';
 import { getAuth, onAuthStateChanged, User } from 'firebase/auth';
 import { db } from '@/lib/firebaseConfig';
 import { withAuth } from '@/lib/withAuth';
 import { Field, Fieldset, Input, Label, Legend, Select, Description, Button } from '@headlessui/react'
 import { ChevronDownIcon } from '@heroicons/react/20/solid'
-import { useEditor } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
 import BlogEditor from '@/app/components/BlogEditor';
 import { useRouter } from 'next/navigation';
 import { ToastContainer, toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css'; // Import the CSS for react-toastify
 import clsx from 'clsx'
+import Image from 'next/image';
 
 type Categories = {
-    id: string;
-    name: string;
+  id: string;
+  name: string;
 }
 function CreateBlog() {
   const [availableCategories, setAvailableCategories] = useState<Categories[]>([]);
@@ -27,8 +26,9 @@ function CreateBlog() {
   const [preview, setPreview] = useState<string | null>(null);
   const [category, setCategory] = useState('');
   const [user, setUser] = useState<User | null>(null);
-  const [creating, setCreating] = useState(false);
+  // const [creating, setCreating] = useState(false);
   const router = useRouter();
+
 
   useEffect(() => {
     const auth = getAuth();
@@ -56,21 +56,18 @@ function CreateBlog() {
 
 
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
+  const handleSubmit = async (): Promise<string> => {
     if (!user) {
-      toast.error('Please sign in to create a post');
-      return;
+      const message = 'Please sign in to create a post';
+      toast.error(message);
+      return message;
     }
 
     if (!title.trim() || !category || !content.trim() || !image) {
-      toast.error('All fields (Title, Category, Content, and Image) are required');
-      return;
+      const message = 'All fields (Title, Category, Content, and Image) are required';
+      toast.error(message);
+      return message;
     }
-    if (creating) return; // Prevent double-submit
-    setCreating(true);
-
 
     try {
       const imageUrl = await toast.promise(handleUpload(), {
@@ -79,7 +76,11 @@ function CreateBlog() {
         error: 'Image upload failed',
       });
 
-      if (!imageUrl) return;
+      if (!imageUrl) {
+        const message = 'No image URL was returned.';
+        toast.error(message);
+        return message;
+      }
 
       await toast.promise(
         addDoc(collection(db, 'entry'), {
@@ -108,12 +109,11 @@ function CreateBlog() {
       setPreview(null);
       setCategory('');
       router.push('/');
+
+      return 'Blog posted successfully!';
     } catch (error) {
       console.error('Error posting blog:', error);
-      toast.error('Something went wrong. Please try again.');
-    }
-    finally {
-      setCreating(false);
+      return 'Something went wrong. Please try again.';
     }
   };
 
@@ -145,20 +145,13 @@ function CreateBlog() {
     }
   };
 
-  // Re-initialize editor when content state changes to reflect new content on reset
-  const editor = useEditor({
-    extensions: [StarterKit],
-    content: content,
-    onUpdate: ({ editor }) => {
-      setContent(editor.getHTML());
-    },
-  }, [content]); // Dependency array for useEditor
+  const [, createPostAction, isCreating] = useActionState(handleSubmit, '');
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto">
       <h1 className="text-3xl font-bold mb-6 text-center">Create Post</h1>
       {/* Wrap the Fieldset and Button in an actual <form> tag */}
-      <form onSubmit={handleSubmit}>
+      <form action={createPostAction}>
         <Fieldset className="space-y-6 rounded-xl bg-white/5 p-6 sm:p-10">
           <Legend className="text-base/7 font-semibold text-black">Post Details</Legend>
           <Field>
@@ -218,7 +211,7 @@ function CreateBlog() {
           <Field>
             <Label className="text-sm/6 font-medium text-black">Blog Content</Label>
             <Description className="text-sm/6 text-gray-500">
-              Say what's on your mind.
+              Say what&apos;s on your mind.
             </Description>
             <div
               className={clsx(
@@ -243,10 +236,12 @@ function CreateBlog() {
                          hover:file:bg-blue-100 focus:outline-none mb-6"
             />
             {preview && (
-              <img
+              <Image
                 src={preview}
                 alt="Preview"
                 className="mb-6 max-h-64 w-auto rounded-lg border border-gray-300 object-contain"
+                width={300}
+                height={200}
               />
             )}
           </Field>
@@ -254,9 +249,9 @@ function CreateBlog() {
           <Button
             type="submit"
             className="w-full rounded-lg bg-blue-600 px-4 py-3 text-sm sm:py-2 sm:text-base text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-            disabled={creating}
+            disabled={isCreating}
           >
-            {creating ? 'Creating...' : 'Create Post'}
+            {isCreating ? 'Creating...' : 'Create Post'}
           </Button>
         </Fieldset>
       </form>

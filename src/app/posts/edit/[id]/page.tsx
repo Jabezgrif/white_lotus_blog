@@ -20,6 +20,7 @@ import { ToastContainer, toast } from 'react-toastify';
 import BlogEditor from '@/app/components/BlogEditor';
 import clsx from 'clsx';
 import 'react-toastify/dist/ReactToastify.css';
+import Image from 'next/image';
 
 type Categories = {
     id: string;
@@ -231,7 +232,7 @@ function EditBlog({ user }: { user: User }) {
 
                     <Field>
                         <Label className="text-sm font-medium text-black">Blog Content</Label>
-                        <Description className="text-sm text-gray-500">Say what's on your mind.</Description>
+                        <Description className="text-sm text-gray-500">Say what&apos;s on your mind.</Description>
                         <div className="mt-3 w-full rounded-lg border border-gray-300 bg-white px-4 py-3 min-h-[200px]">
                             <BlogEditor content={content} onChange={setContent} />
                         </div>
@@ -246,10 +247,12 @@ function EditBlog({ user }: { user: User }) {
                             className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 focus:outline-none"
                         />
                         {preview && (
-                            <img
+                            <Image
                                 src={preview}
                                 alt="Preview"
                                 className="mt-4 max-h-64 w-auto rounded-lg border border-gray-300 object-contain"
+                                width={300}
+                                height={200}
                             />
                         )}
                     </Field>

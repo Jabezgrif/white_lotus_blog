@@ -11,7 +11,7 @@ import {
   deleteDoc,
   doc
 } from 'firebase/firestore';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import { withAuth } from '@/lib/withAuth';
 import ConfirmModal from "@/app/components/ConfirmModal";
 import { toast } from 'react-toastify';
@@ -22,46 +22,73 @@ import {
 } from '@headlessui/react';
 import { ChevronDownIcon } from '@heroicons/react/24/solid';
 
+type Comment = {
+  id: string;
+  content: string;
+  author?: {
+    name?: string;
+  };
+};
+
+type PostWithComments = {
+  id: string;
+  title: string;
+  comments: Comment[];
+};
+
+type CommentToDelete = Comment & {
+  postId: string;
+};
+
 function ManageComments() {
-  const [postsWithComments, setPostsWithComments] = useState<any[]>([]);
+  const [postsWithComments, setPostsWithComments] = useState<PostWithComments[]>([]);
   const [showDelModal, setShowDelModal] = useState(false);
-  const [commentToDelete, setCommentToDelete] = useState<any>(null);
-  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [commentToDelete, setCommentToDelete] = useState<CommentToDelete | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
-        setLoading(true);
+      setLoading(true);
       if (user) {
         setCurrentUser(user);
         const q = query(collection(db, 'entry'), where('author.uid', '==', user.uid));
 
         const unsubscribeSnap = onSnapshot(q, async (snap) => {
           const posts = await Promise.all(
-            snap.docs.map(async (docSnap) => {
-              const postData = { id: docSnap.id, ...docSnap.data() };
+            snap.docs.map(async (docSnap): Promise<PostWithComments | null> => {
+              const postData = docSnap.data();
               const commentsSnap = await getDocs(collection(db, 'entry', docSnap.id, 'comments'));
-              const comments = commentsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-              return comments.length > 0 ? { ...postData, comments } : null;
+              const comments: Comment[] = commentsSnap.docs.map(commentDoc => {
+                const data = commentDoc.data();
+                return {
+                  id: commentDoc.id,
+                  content: typeof data.content === 'string' ? data.content : '',
+                  author: typeof data.author?.name === 'string' ? { name: data.author.name } : undefined,
+                };
+              });
+              return comments.length > 0
+                ? { id: docSnap.id, title: typeof postData.title === 'string' ? postData.title : 'Untitled', comments }
+                : null;
             })
           );
 
-          setPostsWithComments(posts.filter(Boolean));
+          setPostsWithComments(posts.filter((post): post is PostWithComments => post !== null));
           setLoading(false);
         });
 
         return () => unsubscribeSnap();
-      }else {
+      } else {
         setLoading(false);
       }
-     
+
     });
 
     return () => unsubscribeAuth();
   }, []);
 
-  const onDeleteClick = (comment: any) => {
+  const onDeleteClick = (comment: CommentToDelete) => {
     setCommentToDelete(comment);
 
     setShowDelModal(true);
@@ -133,7 +160,7 @@ function ManageComments() {
 
               <DisclosurePanel className="px-4 pb-4">
                 <div className="space-y-4">
-                  {post.comments.map((comment: any) => (
+                  {post.comments.map((comment: Comment) => (
                     <div key={comment.id} className="bg-sky-50 border rounded-lg p-4 shadow-sm flex items-center justify-between">
                       <p className="text-sm text-gray-700">
                         <strong>{comment.author?.name || 'Anonymous'}:</strong> {comment.content}

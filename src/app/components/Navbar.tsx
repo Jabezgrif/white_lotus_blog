@@ -2,11 +2,11 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { use, useEffect, useState, useRef } from 'react';
-import { useRouter, useSearchParams, usePathname } from 'next/navigation';
+import { useEffect, useState, useRef } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
 import { signOut, onAuthStateChanged, User, getIdToken } from 'firebase/auth';
 import { auth } from '@/lib/firebaseConfig';
-import { collection, getDocs, query, where, orderBy, limit } from 'firebase/firestore';
+import { collection, DocumentReference, getDocs, query, orderBy } from 'firebase/firestore';
 import { db } from '@/lib/firebaseConfig';
 import {
   Disclosure,
@@ -19,7 +19,6 @@ import {
 } from '@headlessui/react';
 import { Bars3Icon, BellIcon, XMarkIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/20/solid';
-import path from 'path';
 
 
 
@@ -29,15 +28,12 @@ export default function Navbar() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [scrolled, setScrolled] = useState(true);
-  const searchParams = useSearchParams();
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searchResults, setSearchResults] = useState<BlogPost[]>([]);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const search = searchParams.get('search') || '';
-  const page = parseInt(searchParams.get('page') || '1');
 
   type BlogPost = {
     id: string;
@@ -45,7 +41,7 @@ export default function Navbar() {
     content: string;
     imagePath: string;
     slug: string;
-    category?: string;
+    category?: string | DocumentReference;
     entryDate?: string;
     author?: Author;
   };
@@ -54,26 +50,6 @@ export default function Navbar() {
     uid: string;
   };
 
-  const checkAdminStatus = async () => {
-    if (!currentUser) return;
-    try {
-      const idToken = await getIdToken(currentUser, true); // Force refresh to get latest claims
-      const response = await fetch('/api/check-admin', {
-      
-        headers: {
-        
-          'Authorization': `Bearer ${idToken}`,
-        },
-      });
-      const data = await response.json();
-      console.log('Admin status:', data);
-      setIsAdmin(data.isAdmin);
-    }
-    catch (error) {
-      console.error('Error checking admin status:', error);
-      setIsAdmin(false);
-    }
-  };
   useEffect(() => {
     if (pathname === "/") {
       const handleScroll = () => {
@@ -93,44 +69,44 @@ export default function Navbar() {
   }, [pathname]);
 
   useEffect(() => {
-  const unsubscribe = onAuthStateChanged(auth, async (user) => {
-    setCurrentUser(user);
-    if (user) {
-      try {
-        console.log('User authenticated, checking admin status...');
-        // Force refresh the token to get the latest claims
-        const idToken = await getIdToken(user, true);
-        console.log('Got ID token, checking admin status...');
-        
-        const response = await fetch('/api/check-admin', {
-          headers: {
-            'Authorization': `Bearer ${idToken}`,
-          },
-        });
-        
-        console.log('Response status:', response.status);
-        
-        if (!response.ok) {
-          const errorText = await response.text();
-          console.error('Error response:', errorText);
-          throw new Error(`HTTP error! status: ${response.status}`);
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setCurrentUser(user);
+      if (user) {
+        try {
+          console.log('User authenticated, checking admin status...');
+          // Force refresh the token to get the latest claims
+          const idToken = await getIdToken(user, true);
+          console.log('Got ID token, checking admin status...');
+
+          const response = await fetch('/api/check-admin', {
+            headers: {
+              'Authorization': `Bearer ${idToken}`,
+            },
+          });
+
+          console.log('Response status:', response.status);
+
+          if (!response.ok) {
+            const errorText = await response.text();
+            console.error('Error response:', errorText);
+            throw new Error(`HTTP error! status: ${response.status}`);
+          }
+
+          const data = await response.json();
+          console.log('Admin status response:', data);
+          setIsAdmin(data.isAdmin);
+        } catch (error) {
+          console.error('Error checking admin status:', error);
+          setIsAdmin(false);
         }
-        
-        const data = await response.json();
-        console.log('Admin status response:', data);
-        setIsAdmin(data.isAdmin);
-      } catch (error) {
-        console.error('Error checking admin status:', error);
+        console.log('User logged in:', user);
+      } else {
         setIsAdmin(false);
+        console.log('No user logged in');
       }
-      console.log('User logged in:', user);
-    } else {
-      setIsAdmin(false);
-      console.log('No user logged in');
-    }
-  });
-  return () => unsubscribe();
-}, []);
+    });
+    return () => unsubscribe();
+  }, []);
 
 
 
@@ -150,6 +126,66 @@ export default function Navbar() {
 
   // Handle search input changes with debouncing
   useEffect(() => {
+    let active = true;
+    const fetchSearchResults = async (searchTerm: string): Promise<BlogPost[]> => {
+      if (!searchTerm.trim()) {
+        return [];
+      }
+        const postsRef = collection(db, 'entry');
+        const searchQueryLower = searchTerm.toLowerCase();
+
+        // Create a query that searches in title, content, and tags
+        const q = query(
+          postsRef,
+          orderBy('entryDate', 'desc')
+        );
+
+      const [snapshot, categorySnapshot] = await Promise.all([
+        getDocs(q),
+        getDocs(collection(db, 'categories')),
+      ]);
+      const categoryNames = new Map(
+        categorySnapshot.docs.map(category => [category.ref.path, category.data().name])
+      );
+        const postsData: BlogPost[] = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...(doc.data() as Omit<BlogPost, 'id'>),
+        }));
+
+        // Filter results on the client side for more flexible searching
+        const filteredResults = postsData.filter(post => {
+          // Check if title includes the search query
+          if (post.title.toLowerCase().includes(searchQueryLower)) {
+            return true;
+          }
+
+          // Check if content includes the search query
+          if (post.content.toLowerCase().includes(searchQueryLower)) {
+            return true;
+          }
+
+          // Check if any tags include the search query
+        const categoryName = typeof post.category === 'string'
+          ? post.category
+          : post.category instanceof DocumentReference
+            ? categoryNames.get(post.category.path)
+            : undefined;
+        if (typeof categoryName === 'string' && categoryName.toLowerCase().includes(searchQueryLower)) {
+            return true;
+          }
+
+          // Check if author includes the search query
+          if (post.author?.name.toLowerCase().includes(searchQueryLower)) {
+            return true;
+          }
+
+          return false;
+        });
+
+        const results = filteredResults.slice(0, 5); // Limit to 5 results for the dropdown
+        console.log('Search results:', results);
+        return results;
+    };
     if (searchTimeoutRef.current) {
       clearTimeout(searchTimeoutRef.current);
     }
@@ -159,12 +195,14 @@ export default function Navbar() {
       searchTimeoutRef.current = setTimeout(async () => {
         try {
           const results = await fetchSearchResults(searchQuery);
-          setSearchResults(results);
+          if (active) setSearchResults(results);
         } catch (error) {
-          console.error('Error fetching search results:', error);
-          setSearchResults([]);
+          if (active) {
+            console.error('Error fetching search results:', error);
+            setSearchResults([]);
+          }
         } finally {
-          setIsLoading(false);
+          if (active) setIsLoading(false);
         }
       }, 300); // 300ms debounce delay
     } else {
@@ -173,68 +211,14 @@ export default function Navbar() {
     }
 
     return () => {
+      active = false;
       if (searchTimeoutRef.current) {
         clearTimeout(searchTimeoutRef.current);
       }
     };
   }, [searchQuery]);
   // Mock search results function - replace with your actual search implementation
-  const fetchSearchResults = async (searchTerm: string): Promise<any[]> => {
-    if (!searchTerm.trim()) {
-      setSearchResults([]);
-      return [];
-    }
-    try {
-      const postsRef = collection(db, 'entry');
-      const searchQueryLower = searchTerm.toLowerCase();
 
-      // Create a query that searches in title, content, and tags
-      const q = query(
-        postsRef,
-        orderBy('entryDate', 'desc')
-      );
-
-      const snapshot = await getDocs(q);
-      const postsData: BlogPost[] = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...(doc.data() as Omit<BlogPost, 'id'>),
-      }));
-
-      // Filter results on the client side for more flexible searching
-      const filteredResults = postsData.filter(post => {
-        // Check if title includes the search query
-        if (post.title.toLowerCase().includes(searchQueryLower)) {
-          return true;
-        }
-
-        // Check if content includes the search query
-        if (post.content.toLowerCase().includes(searchQueryLower)) {
-          return true;
-        }
-
-        // Check if any tags include the search query
-        if (post.category && post.category.toLowerCase().includes(searchQueryLower)) {
-          return true;
-        }
-
-        // Check if author includes the search query
-        if (post.author?.name.toLowerCase().includes(searchQueryLower)) {
-          return true;
-        }
-
-        return false;
-      });
-
-      const results = filteredResults.slice(0, 5); // Limit to 5 results for the dropdown
-      setSearchResults(results);
-      console.log('Search results:', results);
-      return results;
-    } catch (error) {
-      console.error('Error fetching search results:', error);
-      setSearchResults([]);
-      return [];
-    }
-  };
 
 
 
@@ -506,10 +490,12 @@ export default function Navbar() {
               {/* <div> */}
               <MenuButton className="relative flex rounded-full bg-gray-800 text-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white">
                 <span className="sr-only">Open user menu</span>
-                <img
+                <Image
                   className="h-8 w-8 rounded-full"
                   src={currentUser?.photoURL || 'https://res.cloudinary.com/dou0jhjtx/image/upload/v1750159701/Default_pfp_cznk3b.jpg'}
                   alt=""
+                  width={32}
+                  height={32}
                 />
               </MenuButton>
               {/* </div> */}

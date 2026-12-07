@@ -21,7 +21,7 @@ export async function POST(req: Request) {
 
   try {
     const { publicId } = await req.json();
-    
+
     if (!publicId) {
       return NextResponse.json(
         { error: 'publicId is required' },
@@ -30,15 +30,13 @@ export async function POST(req: Request) {
     }
 
     const result = await cloudinary.uploader.destroy(publicId, { invalidate: true });
-    
+
     return NextResponse.json(result);
-  } catch (error: any) {
+  } catch (error) {
     console.error('Cloudinary error:', error);
+
     return NextResponse.json(
-      { 
-        error: 'Failed to delete image',
-        details: error.message 
-      },
+      { error: 'Failed to delete image. Please try again.' },
       { status: 500 }
     );
   }

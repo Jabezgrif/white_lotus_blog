@@ -1,13 +1,14 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { getAuth, updateProfile, User } from 'firebase/auth'
+import { updateProfile, User } from 'firebase/auth'
 import { auth, db } from '@/lib/firebaseConfig'
 import { useRouter } from 'next/navigation'
 import { Field, Input, Label, Fieldset } from '@headlessui/react'
-import { ToastContainer, toast } from 'react-toastify'
+import { toast } from 'react-toastify'
 import { getDocs, collection, query, where, updateDoc, doc } from 'firebase/firestore'
 import { withAuth } from '@/lib/withAuth'
+import Image from 'next/image'
 
 function ManageProfile() {
   const [user, setUser] = useState<User | null>(null)
@@ -29,7 +30,7 @@ function ManageProfile() {
       router.push('/auth')
     }
     setLoading(false)
-  }, [])
+  }, [router])
 
   const handleImageUpload = async () => {
     if (!imageFile) return photoURL
@@ -97,7 +98,7 @@ function ManageProfile() {
       <h1 className="text-2xl font-bold mb-4 text-center">Manage Profile</h1>
 
       <div className="flex flex-col items-center gap-4 mb-6">
-        <img
+        <Image
           src={preview || photoURL || 'https://res.cloudinary.com/dou0jhjtx/image/upload/v1750159701/Default_pfp_cznk3b.jpg'}
           alt="Profile"
           width={100}
@@ -138,7 +139,7 @@ function ManageProfile() {
               file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 focus:outline-none mb-6"
           />
           {preview && (
-            <img
+            <Image
               src={preview}
               alt="Preview"
               className="mb-6 max-h-64 w-auto rounded-lg border border-gray-300 object-contain"

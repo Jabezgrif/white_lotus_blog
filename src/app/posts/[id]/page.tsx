@@ -17,6 +17,7 @@ import { useEffect, useState } from 'react';
 import { User, onAuthStateChanged, getAuth } from 'firebase/auth';
 import Link from 'next/link';
 import DOMPurify from 'dompurify';
+import Image from 'next/image';
 
 type BlogData = {
   title?: string;
@@ -27,15 +28,25 @@ type BlogData = {
     uid?: string;
     photoURL?: string;
   };
-  entryDate?: any;
-  lastUpdatedAt?: any;
+  entryDate?: Timestamp;
+  lastUpdatedAt?: Timestamp;
   category?: DocumentReference | string; // this allows either
 };
+
+type Comment = {
+  id: string;
+  content: string;
+  author?: {
+    name?: string;
+    uid?: string;
+  };
+  commentDate?: Timestamp;
+}
 
 export default function BlogDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [blog, setBlog] = useState<BlogData | null>(null);
-  const [comments, setComments] = useState<any[]>([]);
+  const [comments, setComments] = useState<Comment[]>([]);
   const [newComment, setNewComment] = useState('');
   const [user, setUser] = useState<User | null>(null);
   const [categoryName, setCategoryName] = useState<string>('Other');
@@ -110,7 +121,24 @@ export default function BlogDetail({ params }: { params: Promise<{ id: string }>
       orderBy('commentDate', 'desc')
     );
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      setComments(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+      setComments(
+        snapshot.docs.map((commentDoc) => {
+          const data = commentDoc.data();
+
+          return {
+            id: commentDoc.id,
+            content: typeof data.content === 'string' ? data.content : '',
+            author: {
+              name: typeof data.author?.name === 'string'
+                ? data.author.name
+                : undefined,
+              uid: typeof data.author?.uid === 'string'
+                ? data.author.uid
+                : undefined,
+            },
+          };
+        })
+      );
     });
     return () => unsubscribe();
   }, [id]);
@@ -155,11 +183,10 @@ export default function BlogDetail({ params }: { params: Promise<{ id: string }>
     }
   };
 
-  const formatDate = (entryDate?: any) => {
-    if (entryDate?.seconds) {
-      return new Date(entryDate.seconds * 1000).toLocaleDateString();
-    }
-    return 'Unknown date';
+  const formatDate = (entryDate?: Timestamp) => {
+    if (!entryDate) return 'Unknown date';
+
+    return entryDate.toDate().toLocaleDateString();
   };
 
   if (!blog) {
@@ -180,11 +207,13 @@ export default function BlogDetail({ params }: { params: Promise<{ id: string }>
           {categoryName}
         </span>
       </div>
-      <div className="flex justify-center items-center flex-wrap gap-2 mb-4 text-sm text-gray-600">
+      <div className="flex justify-center items-center flex-wrap gap-2 mb-4 text-sm text-muted">
         {blog.author?.name && (
           <div className="flex items-center gap-2">
             {blog.author.photoURL && (
-              <img
+              <Image
+                width={24}
+                height={24}
                 src={blog.author.photoURL}
                 alt={blog.author.name}
                 className="w-6 h-6 rounded-full"
@@ -208,11 +237,17 @@ export default function BlogDetail({ params }: { params: Promise<{ id: string }>
       </div>
 
       {blog.imagePath && (
-        <img src={blog.imagePath} alt="Blog Cover" className="w-full h-80 object-cover rounded-lg mb-6" />
+        <Image
+          src={blog.imagePath}
+          alt="Blog Cover"
+          width={800}
+          height={480}
+          className="w-full h-80 object-cover rounded-lg mb-6"
+        />
       )}
 
       <div
-        className="prose max-w-none prose-lg text-black"
+        className="prose max-w-none prose-lg text-foreground"
         dangerouslySetInnerHTML={{ __html: safeHtml }}
       />
 
@@ -223,7 +258,7 @@ export default function BlogDetail({ params }: { params: Promise<{ id: string }>
         {user ? (
           <form onSubmit={handleCommentSubmit} className="mb-6">
             <textarea
-              className="w-full p-3 border border-gray-300 rounded mb-2"
+              className="w-full p-3 border border-border rounded mb-2 bg-card text-foreground"
               rows={4}
               placeholder="Write your comment here..."
               value={newComment}
@@ -237,7 +272,7 @@ export default function BlogDetail({ params }: { params: Promise<{ id: string }>
             </button>
           </form>
         ) : (
-          <p className="mb-6 text-sm text-gray-600">
+          <p className="mb-6 text-sm text-muted">
             <span>Please </span>
             <Link href="/auth" className="text-blue-600 underline">
               log in
@@ -249,14 +284,14 @@ export default function BlogDetail({ params }: { params: Promise<{ id: string }>
         {comments.length > 0 ? (
           <div className="space-y-4">
             {comments.map((comment) => (
-              <div key={comment.id} className="border-t pt-3">
+              <div key={comment.id} className="border-border border-t pt-3">
                 <p className="text-sm font-semibold">{comment.author?.name}</p>
-                <p className="text-gray-800">{comment.content}</p>
+                <p className="text-foreground">{comment.content}</p>
               </div>
             ))}
           </div>
         ) : (
-          <p className="text-gray-500">No comments yet.</p>
+          <p className="text-muted">No comments yet.</p>
         )}
       </div>
     </div>
